@@ -1,6 +1,7 @@
 package httpclient
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,20 +22,40 @@ func TestStatusFrom(t *testing.T) {
 	}
 }
 
-func TestClientAttrs(t *testing.T) {
+func TestClientAttrs_Success(t *testing.T) {
 	attrs := clientAttrs("my-client", "GET", 200, nil)
 	want := map[attribute.Key]bool{
-		"http.client.name":                true,
-		"http.client.method":              true,
-		"http.client.status_code":         true,
-		"http.client.response.error.type": true,
+		"http.client.name":                 true,
+		"http.client.request.method":       true,
+		"http.client.response.status_code": true,
+		"http.client.response.error.type":  false,
 	}
 	got := map[attribute.Key]bool{}
 	for _, attr := range attrs {
 		got[attr.Key] = true
 	}
 	for k := range want {
-		if !got[k] {
+		if want[k] && !got[k] {
+			t.Errorf("clientAttrs missing key %s", k)
+		}
+	}
+}
+
+func TestClientAttrs_Error(t *testing.T) {
+	testError := errors.New("test error")
+	attrs := clientAttrs("my-client", "GET", 500, testError)
+	want := map[attribute.Key]bool{
+		"http.client.name":                 true,
+		"http.client.request.method":       true,
+		"http.client.response.status_code": true,
+		"http.client.response.error.type":  true,
+	}
+	got := map[attribute.Key]bool{}
+	for _, attr := range attrs {
+		got[attr.Key] = true
+	}
+	for k := range want {
+		if want[k] && !got[k] {
 			t.Errorf("clientAttrs missing key %s", k)
 		}
 	}
