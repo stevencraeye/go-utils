@@ -1,6 +1,9 @@
 name: go-utils CI
 
 on:
+    push:
+        branches:
+            - main
     pull_request:
         branches:
             - main
