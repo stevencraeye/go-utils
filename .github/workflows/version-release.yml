@@ -1,0 +1,73 @@
+name: Release from VERSION
+
+on:
+  push:
+    branches: [ main ]      # only create tags from main
+    paths: [ 'VERSION' ]    # run only when VERSION changes
+
+permissions:
+  contents: write 
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  continuous-integration:
+    uses: ./.github/workflows/ci.yml
+  tag-and-release:
+    needs: continuous-integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 1) READ VERSION
+      - name: Read VERSION
+        id: read-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="$(tr -d ' \t\r\n' < VERSION)"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # 2) VALIDATE FORMAT: EXACTLY vMAJOR.MINOR.PATCH
+      - name: Validate version format
+        id: validate-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${{ steps.read-version.outputs.version }}"
+          if [[ ! "$v" =~ ^v[0-9]+(\.[0-9]+){2}$ ]]; then
+            echo "Invalid VERSION: '$v'. Expected exactly 'vMAJOR.MINOR.PATCH' (e.g., v1.2.3)."; exit 1
+          fi
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+
+      # 3) FAIL IF TAG ALREADY EXISTS
+      - name: Fail if tag already exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.validate-version.outputs.tag }}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists. Bailing."; exit 1
+          fi
+
+      # 4) CREATE ANNOTATED TAG AND PUSH
+      - name: Create annotated tag and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.validate-version.outputs.tag }}"
+          git config user.name  "github-actions"
+          git config user.email "github-actions@github.com"
+          git tag -a "$tag" -m "$tag"
+          git push origin "$tag"
+
+      # 5) CREATE GITHUB RELEASE
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.validate-version.outputs.tag }}
+          generate_release_notes: true
