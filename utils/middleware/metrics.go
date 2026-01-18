@@ -20,6 +20,22 @@ type rwRecorder struct {
 	bytes  int64
 }
 
+// WriteHeader captures the status code before delegating to the underlying ResponseWriter.
+func (rw *rwRecorder) WriteHeader(status int) {
+	rw.status = status
+	rw.ResponseWriter.WriteHeader(status)
+}
+
+// Write captures the number of bytes written and sets status to 200 if not already set.
+func (rw *rwRecorder) Write(b []byte) (int, error) {
+	if rw.status == 0 {
+		rw.status = http.StatusOK
+	}
+	n, err := rw.ResponseWriter.Write(b)
+	rw.bytes += int64(n)
+	return n, err
+}
+
 // metricsMiddleware holds metric instruments for requests and durations.
 type metricsMiddleware struct {
 	requestCounter  metric.Int64Counter
